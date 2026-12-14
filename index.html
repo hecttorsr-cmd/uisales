@@ -95,6 +95,12 @@ td.act{text-align:right}
 <div class="card"><span class="lab">Already booked on Jan 1</span><b class="big" id="k-ahead">—</b><span class="chg">vs 2025 <span id="k-ahead-a">—</span> · 2025 was <span id="k-ahead-b">—</span></span></div>
 </div>
 <section><h2>Pace: cumulative sales by booking date</h2><p class="sub">Each line starts with what was booked before Jan 1 for that year's events, then adds bookings day by day.</p><div class="chart" id="pace">—</div></section>
+<section><h2>Month by month vs last year</h2>
+<p class="take" id="mo-take">—</p>
+<div class="sel1"><select id="mo-seg" aria-label="Segment"></select> <select id="mo-view" aria-label="View"><option value="bs">Booked in the month</option><option value="ev">Events held in the month</option></select></div>
+<p class="sub" id="mo-note"></p>
+<div class="chart" id="monthly">—</div>
+<div class="tw"><table><thead id="mo-head"></thead><tbody id="mo-rows"></tbody></table></div></section>
 <section><h2>Segments: where we are against last year</h2><p class="sub">Change in sales versus the same date in 2025, largest drop first.</p><div class="chart" id="gap">—</div>
 <div class="tw"><table><thead><tr><th class="l">Segment</th><th>Sales 2026</th><th>Sales 2025</th><th>Change $</th><th>vs 2025</th><th>vs 2024</th><th>Orders</th><th>Avg order</th><th>Share of sales</th></tr></thead><tbody id="seg-rows"></tbody></table></div></section>
 <section><h2>Head start: sales already booked when the year began</h2><p class="sub">Sales for each year's events that were booked before Jan 1. This is the number to grow with early bookings for 2027.</p>
@@ -161,7 +167,7 @@ else { try { sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); } catc
 window.addEventListener('error', (ev) => { const el = document.getElementById('l-err'); if (el && !el.textContent) el.textContent = 'Error: ' + (ev.message || 'script error'); });
 const D = {};            // sales datasets by name
 let LIST = [], LOG = {}, NOTES = [];
-const fs = { client: null, filter: 'all', seg: 'Public Sector' };
+const fs = { client: null, filter: 'all', seg: 'Public Sector', moSeg: 'All', moView: 'bs' };
 
 const money = (n) => n == null ? '—' : '$' + d3.format(',.0f')(n);
 const short = (n) => { if (n == null) return '—'; const a = Math.abs(n); return (n < 0 ? '-' : '') + '$' + (a >= 1e6 ? d3.format('.2f')(a / 1e6) + 'M' : a >= 1e4 ? d3.format('.0f')(a / 1e3) + 'K' : a >= 1e3 ? d3.format('.1f')(a / 1e3) + 'K' : d3.format('.0f')(a)); };
@@ -249,6 +255,10 @@ function drawSales() {
   sel.replaceChildren(...segs.map((x) => new Option(x, x))); sel.value = fs.seg;
   sel.onchange = () => { fs.seg = sel.value; drawWinter(); };
   drawWinter();
+  const ms = [...new Set((D.monthly || []).map((r) => r.segment))], msel = $('mo-seg');
+  msel.replaceChildren(...ms.map((x) => new Option(x === 'All' ? 'All segments' : x, x))); msel.value = fs.moSeg;
+  msel.onchange = () => { fs.moSeg = msel.value; drawMonthly(); };
+  $('mo-view').value = fs.moView; $('mo-view').onchange = () => { fs.moView = $('mo-view').value; drawMonthly(); };
   drawCharts();
 }
 function table(id, rows, fn) {
@@ -263,7 +273,69 @@ const cw = (el) => Math.max(280, el.clientWidth || 600);
 function tipFor(el) { let t = el.querySelector('.tip'); if (!t) { t = mk('div', 'tip'); el.appendChild(t); } return t; }
 function drawCharts() {
   if ($('tab-sales').hidden) return;
-  drawPace(); drawGap(); drawSeason();
+  drawPace(); drawMonthly(); drawGap(); drawSeason();
+}
+
+const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function drawMonthly() {
+  const all = D.monthly; if (!all || !all.length) return;
+  const byMonth = (seg) => all.filter((r) => r.segment === seg).sort((a, b) => a.month - b.month);
+  const A = byMonth('All'), rows = byMonth(fs.moSeg);
+  const cm = Math.max(0, ...A.filter((r) => r.bs_2026 > 0).map((r) => r.month)) || 12;
+  const cur = A.find((r) => r.month === cm), cn = MO[cm - 1];
+  const take = $('mo-take');
+  if (cur) {
+    const ch = cur.bs_2025 ? (cur.bs_2026 - cur.bs_2025) / cur.bs_2025 * 100 : null;
+    take.replaceChildren(cn + ' so far: ', mk('b', '', short(cur.bs_2026)), ' booked for 2026 events against ', mk('b', '', short(cur.bs_2025)), ' in ' + (cm === 12 ? 'the same days (Dec 1-11) of ' : '') + cn + ' 2025 (', mk('b', cls(ch), pct(ch)), ').' + (cur.bn_2025 > 0 ? ' Another ' + short(cur.bn_2025) + ' was booked in ' + cn + ' 2025 for 2026 events; that part cannot be compared yet because the export has no 2027 events.' : ''));
+  }
+  const v = fs.moView, f = (y) => rows.map((r) => r[v + '_' + y]);
+  $('mo-note').textContent = v === 'bs'
+    ? 'Sales booked in each calendar month for events held that same year. December counts Dec 1-11 in every year. Bookings made for next year\'s events are in the last columns.'
+    : 'Sales of events held in each month, counting what was booked up to Dec 11 of that year.';
+  const chg = (a, b) => (b == null || a == null) ? null : b - a;
+  const isFuture = (r) => v === 'bs' && r.month > cm;
+  // chart
+  const el = $('monthly'); el.replaceChildren();
+  const W = cw(el), H = 280, m = { t: 14, r: 12, b: 28, l: 58 };
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Monthly sales 2026 against 2025');
+  const x0 = d3.scaleBand(d3.range(1, 13), [m.l, W - m.r]).padding(0.2), x1 = d3.scaleBand(['2025', '2026'], [0, x0.bandwidth()]).padding(0.08);
+  const maxY = d3.max(rows, (r) => Math.max(r[v + '_2024'] || 0, r[v + '_2025'] || 0, r[v + '_2026'] || 0)) || 1;
+  const y = d3.scaleLinear([0, maxY * 1.08], [H - m.b, m.t]).nice();
+  svg.append('g').selectAll('line').data(y.ticks(5)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', (d) => y(d)).attr('y2', (d) => y(d)).style('stroke', 'var(--grid)');
+  svg.append('g').selectAll('text').data(y.ticks(5)).join('text').attr('x', m.l - 6).attr('y', (d) => y(d) + 4).attr('text-anchor', 'end').style('fill', 'var(--muted)').style('font-size', '12px').text((d) => d ? d3.format('$.2s')(d) : '$0');
+  svg.append('rect').attr('x', x0(cm) - 2).attr('y', m.t).attr('width', x0.bandwidth() + 4).attr('height', H - m.t - m.b).style('fill', 'var(--panel)');
+  svg.selectAll('text.mo').data(d3.range(1, 13)).join('text').attr('class', 'mo').attr('x', (d) => x0(d) + x0.bandwidth() / 2).attr('y', H - 8).attr('text-anchor', 'middle').style('fill', 'var(--muted)').style('font-size', '12px').text((d) => MO[d - 1]);
+  const tip = tipFor(el);
+  rows.forEach((r) => {
+    const g = svg.append('g').attr('transform', `translate(${x0(r.month)},0)`);
+    [['2025', 'var(--c2)'], ['2026', 'var(--c1)']].forEach(([yr, c]) => {
+      const val = r[v + '_' + yr]; if (yr === '2026' && isFuture(r)) return;
+      g.append('rect').attr('x', x1(yr)).attr('width', x1.bandwidth()).attr('y', y(val || 0)).attr('height', Math.max(0, y(0) - y(val || 0))).style('fill', c);
+    });
+    const o = r[v + '_2024']; if (o != null) g.append('line').attr('x1', 0).attr('x2', x0.bandwidth()).attr('y1', y(o)).attr('y2', y(o)).style('stroke', 'var(--c3)').attr('stroke-width', 2).attr('stroke-dasharray', '3 2');
+    g.append('rect').attr('width', x0.bandwidth()).attr('height', H - m.t - m.b).attr('y', m.t).attr('fill', 'transparent')
+      .on('mousemove', (ev) => { tip.style.display = 'block'; tip.replaceChildren(mk('div', '', MO[r.month - 1])); [['2026', isFuture(r) ? null : r[v + '_2026']], ['2025', r[v + '_2025']], ['2024', r[v + '_2024']]].forEach(([l, val]) => tip.append(mk('div', '', l + ': ' + (val == null ? '—' : money(val))))); const bx = el.getBoundingClientRect(); let left = ev.clientX - bx.left + 12; if (left > W - 150) left = ev.clientX - bx.left - 150; tip.style.left = left + 'px'; tip.style.top = '10px'; })
+      .on('mouseleave', () => { tip.style.display = 'none'; });
+  });
+  svg.append('g').attr('transform', `translate(${W - m.r - 190},${m.t})`).selectAll('g').data([['2026', 'var(--c1)'], ['2025', 'var(--c2)'], ['2024 (dashes)', 'var(--c3)']]).join('g').attr('transform', (d, i) => `translate(${i * 64},0)`).each(function (d) { const g = d3.select(this); g.append('rect').attr('width', 10).attr('height', 10).style('fill', d[1]); g.append('text').attr('x', 14).attr('y', 9).style('fill', 'var(--muted)').style('font-size', '11px').text(d[0]); });
+  // table
+  const head = $('mo-head'); head.replaceChildren();
+  const hr = mk('tr'); const cols = ['Month', '2024', '2025', '2026', 'Change vs 2025', '%'].concat(v === 'bs' ? ['For next year: 2024', 'For next year: 2025', 'For next year: 2026'] : []);
+  cols.forEach((c, i) => hr.append(mk('th', i === 0 ? 'l' : '', c))); head.append(hr);
+  const tb = $('mo-rows'); tb.replaceChildren();
+  const tot = { a: 0, b: 0, c: 0 };
+  rows.forEach((r) => {
+    const fut = isFuture(r), a = r[v + '_2024'], b = r[v + '_2025'], c = fut ? null : r[v + '_2026'], d = chg(b, c);
+    if (!fut) { tot.a += a || 0; tot.b += b || 0; tot.c += c || 0; }
+    const tr = mk('tr', r.month === cm ? 'sel' : '');
+    const cells = [[MO[r.month - 1], 'l'], [money(a)], [money(b)], [c == null ? '—' : money(c)], [d == null ? '' : sdollar(d), cls(d)], [(d == null || !b) ? '' : pct(d / b * 100), cls(d)]];
+    if (v === 'bs') cells.push([r.bn_2024 ? money(r.bn_2024) : '—'], [r.bn_2025 ? money(r.bn_2025) : '—'], ['not in export']);
+    cells.forEach(([t, cl]) => tr.append(mk('td', cl || '', t))); tb.append(tr);
+  });
+  const dt = tot.c - tot.b, tr = mk('tr'); tr.style.fontWeight = '600';
+  [['Total to date', 'l'], [money(tot.a)], [money(tot.b)], [money(tot.c)], [sdollar(dt), cls(dt)], [tot.b ? pct(dt / tot.b * 100) : '', cls(dt)]].forEach(([t, cl]) => tr.append(mk('td', cl || '', t)));
+  if (v === 'bs') for (let i = 0; i < 3; i++) tr.append(mk('td', '', ''));
+  tb.append(tr);
 }
 function drawPace() {
   const el = $('pace'), rows = D.pace; if (!rows) return;
