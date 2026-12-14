@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Utah Inflatables - Sales Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#fff;--fg:#1c1f24;--muted:#6b7280;--panel:#f6f7f9;--line:#e3e5e9;--ok:#1a7f4b;--bad:#c0392b;--c1:#1f5fbf;--c2:#d98a2b;--c3:#9aa3af;--grid:#e8eaee}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:30px;margin:0 0 6px;font-weight:700}
+h2{font-size:18px;margin:0 0 4px;font-weight:600}
+.sub{color:var(--muted);font-size:13px;margin:0}
+.take{margin:8px 0 6px;font-size:16px}
+.bar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);margin:14px 0}
+nav.tabs{display:flex;gap:4px}
+nav.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;font:inherit;color:var(--muted);cursor:pointer}
+nav.tabs button.on{color:var(--fg);border-bottom-color:var(--fg);font-weight:600}
+.tools{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.btn{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;font:inherit;font-size:13px;cursor:pointer}
+button.go{padding:9px 16px;border-radius:6px;border:0;background:#1f5fbf;color:#fff;font:inherit;cursor:pointer}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card .lab{font-size:13px;color:var(--muted);display:block}
+.card .big{display:block;font-size:30px;margin:2px 0 4px;font-weight:600}
+.card .chg{font-size:13px;color:var(--muted);display:block}
+.up{color:var(--ok)}.down{color:var(--bad)}
+section{margin:34px 0}
+.chart{position:relative;min-height:240px;width:100%}
+.chart svg{display:block;width:100%}
+.tip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--line);box-shadow:0 2px 8px #0002;font-size:12px;padding:6px 8px;border-radius:6px;white-space:nowrap;display:none;z-index:2}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:right;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.l,th.l{text-align:left}
+td.wrapc{white-space:normal;min-width:240px;max-width:420px}
+.msg{color:var(--muted);font-size:13px}
+.sel1{margin:6px 0 10px}
+select,input,textarea{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--fg)}
+details{margin-top:34px;color:var(--muted);font-size:13px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.form .wide{grid-column:1/-1}
+textarea{min-height:64px}
+tr.pick{cursor:pointer}tr.pick:hover td,tr.sel td,tr.ask td{background:var(--panel)}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid var(--line)}
+.pill.won{color:var(--ok)}.pill.nc{color:var(--bad)}
+#detail{margin-bottom:12px}
+.dl{margin:6px 0;font-size:15px}.dl .lab{display:block;font-size:13px;color:var(--muted)}
+#login{max-width:340px;margin:12vh auto;padding:0 20px}
+#login input{width:100%;margin:6px 0 12px}
+.err{color:var(--bad);font-size:13px;min-height:18px}
+dialog{border:1px solid var(--line);border-radius:12px;padding:0;width:calc(100% - 32px);max-width:720px;max-height:90vh;color:var(--fg);background:#fff}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff}
+.dlg-body{padding:16px 18px 20px}
+td.act{text-align:right}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h1>Utah Inflatables</h1>
+  <p class="sub">Sign in to see the sales dashboard.</p>
+  <form id="login-form" style="margin-top:18px">
+    <label class="sub">Email<input id="l-email" type="email" autocomplete="username" required></label>
+    <label class="sub">Password<input id="l-pass" type="password" autocomplete="current-password" required></label>
+    <button class="go" type="submit">Sign in</button>
+    <p class="err" id="l-err"></p>
+  </form>
+</div>
+
+<div class="wrap" id="app" hidden>
+<header>
+  <h1>Utah Inflatables - Sales dashboard</h1>
+  <p class="take" id="takeaway">—</p>
+  <p class="sub">Sales of events held in each year, counting what was booked up to Dec 11 of that year (the same rule as the ERS Dashboard tab). Data through Dec 10, 2026.</p>
+</header>
+<div class="bar">
+  <nav class="tabs"><button type="button" data-tab="sales" class="on">Sales overview</button><button type="button" data-tab="calls">Michelle: calls</button></nav>
+  <div class="tools"><span id="who-am-i"></span><button class="btn" id="refresh" type="button">Refresh</button><button class="btn" id="signout" type="button">Sign out</button></div>
+</div>
+
+<div id="tab-sales">
+<div class="grid4">
+<div class="card"><span class="lab">Sales 2026 (through Dec 11)</span><b class="big" id="k-sales">—</b><span class="chg">vs 2025 <span id="k-sales-a">—</span> · vs 2024 <span id="k-sales-b">—</span></span></div>
+<div class="card"><span class="lab">Orders</span><b class="big" id="k-orders">—</b><span class="chg">vs 2025 <span id="k-orders-a">—</span></span></div>
+<div class="card"><span class="lab">Average order</span><b class="big" id="k-avg">—</b><span class="chg">vs 2025 <span id="k-avg-a">—</span></span></div>
+<div class="card"><span class="lab">Already booked on Jan 1</span><b class="big" id="k-ahead">—</b><span class="chg">vs 2025 <span id="k-ahead-a">—</span> · 2025 was <span id="k-ahead-b">—</span></span></div>
+</div>
+<section><h2>Pace: cumulative sales by booking date</h2><p class="sub">Each line starts with what was booked before Jan 1 for that year's events, then adds bookings day by day.</p><div class="chart" id="pace">—</div></section>
+<section><h2>Segments: where we are against last year</h2><p class="sub">Change in sales versus the same date in 2025, largest drop first.</p><div class="chart" id="gap">—</div>
+<div class="tw"><table><thead><tr><th class="l">Segment</th><th>Sales 2026</th><th>Sales 2025</th><th>Change $</th><th>vs 2025</th><th>vs 2024</th><th>Orders</th><th>Avg order</th><th>Share of sales</th></tr></thead><tbody id="seg-rows"></tbody></table></div></section>
+<section><h2>Head start: sales already booked when the year began</h2><p class="sub">Sales for each year's events that were booked before Jan 1. This is the number to grow with early bookings for 2027.</p>
+<div class="tw"><table><thead><tr><th class="l">Segment</th><th>2024</th><th>2025</th><th>2026</th></tr></thead><tbody id="ahead-rows"></tbody></table></div></section>
+<section><h2>Seasonality: when each segment books</h2><p class="sub">Average sales booked in each calendar month, 2022-2025 (dollars in thousands). Darker means a larger share of that segment's year. The outlined columns are the months we are in now.</p><div class="chart" id="season">—</div></section>
+<section><h2>December so far</h2><p class="sub">Bookings made Dec 1-11 of each year, and the average for a full December (2022-2025). Events for 2027 are not in the export yet, so this year's December is understated.</p>
+<div class="tw"><table><thead><tr><th class="l">Segment</th><th>Dec 1-11, 2024</th><th>Dec 1-11, 2025</th><th>Dec 1-11, 2026</th><th>Full December avg</th></tr></thead><tbody id="dec-rows"></tbody></table></div></section>
+<section><h2>Who to call now, by segment</h2><p class="sub">Clients who placed bookings in Nov-Feb of 2024 or 2025, largest first. The last column says whether they already have a 2026 event.</p>
+<div class="sel1"><select id="seg-pick" aria-label="Segment"></select></div>
+<div class="tw"><table><thead><tr><th class="l">Client</th><th class="l">Subsegment</th><th>Winter bookings</th><th>Orders</th><th>Last booked</th><th>Last event</th><th>2026 event?</th><th class="l">Email</th><th class="l">Phone</th></tr></thead><tbody id="winter-rows"></tbody></table></div></section>
+<details><summary>How these numbers are built, and what is missing</summary>
+<p>Source: ERS_Dashboard_4.xlsx (sheets Old ERS 2019-2025, Old ERS 2026 and New ERS 2026; NV Events excluded). A year is the year of the event date. Sales through Dec 11 counts the Total of orders booked up to that date, the same rule as the Sales YTD cells of the ERS Dashboard tab.</p>
+<p>Segments follow the Power BI classification: a client with a company is B2B, and only free-email clients without a company are Consumer.</p>
+<p>Missing: the export holds no events dated 2027, so bookings made now for 2027 are not visible.</p>
+<p>To update: send the new ERS Dashboard Excel and the data in Supabase is reloaded.</p></details>
+</div>
+
+<div id="tab-calls" hidden>
+<section id="calls-head"><h2>Michelle: who to call and what happened</h2>
+<p class="take" id="calls-take">—</p>
+<p class="sub">Quotes first, then clients who bought in 2025 and have not ordered in 2026. Log every call below. Everyone who signs in sees it.</p>
+<div class="grid4">
+<div class="card"><span class="lab">Not called yet</span><b class="big" id="cs-nc">—</b></div>
+<div class="card"><span class="lab">Spoke with a client</span><b class="big" id="cs-spoke">—</b></div>
+<div class="card"><span class="lab">Booked or deposit promised</span><b class="big" id="cs-won">—</b></div>
+<div class="card"><span class="lab">Past due and not called</span><b class="big" id="cs-over">—</b></div>
+<div class="card"><span class="lab">Open quote value, not won yet</span><b class="big" id="cs-quote">—</b></div>
+</div></section>
+<section id="list-sec"><h2>Call list</h2>
+<p class="sub">Click a row, or press Log call, to open its goal, what to ask and the form to log the call.</p>
+<div class="sel1"><select id="f-filter" aria-label="Show"><option value="all">All</option><option value="open">Not called yet</option><option value="quote">Quote follow-ups</option><option value="buy">Buying opportunities</option><option value="done">Called</option></select></div>
+<div class="tw"><table><thead><tr><th>#</th><th class="l">Type</th><th class="l">Client</th><th class="l">Segment</th><th>Value</th><th>Due</th><th class="l">Status</th><th class="l">Last result</th><th></th></tr></thead><tbody id="call-rows"></tbody></table></div></section>
+<section id="feed-sec"><h2>Activity</h2><p class="sub">Latest entries, newest first. Questions are shaded.</p>
+<div class="tw"><table><thead><tr><th class="l">When</th><th class="l">Who</th><th class="l">Client</th><th class="l">Entry</th><th class="l">Result</th><th class="l">Comment</th></tr></thead><tbody id="feed-rows"></tbody></table></div></section>
+</div>
+</div>
+
+<dialog id="call-dlg" aria-labelledby="dlg-title">
+  <div class="dlg-head"><h2 id="dlg-title">Log a call</h2><button type="button" class="btn" id="dlg-x" aria-label="Close">Close</button></div>
+  <div class="dlg-body">
+    <div class="card" id="detail">—</div>
+    <div class="form" id="logform">
+      <label>Who is writing<select id="f-who"><option>Michelle</option><option>Héctor</option><option>Ricky</option></select></label>
+      <label>Entry<select id="f-kind"><option value="Update">Call update</option><option value="Question">Question for Michelle</option><option value="Answer">Answer</option></select></label>
+      <label>Result of the call<select id="f-result"><option value="">No call, comment only</option><option>Spoke with client</option><option>Left voicemail</option><option>No answer</option><option>Wrong number</option><option>Deposit promised</option><option>Booked</option><option>Not interested</option><option>Do not call</option></select></label>
+      <label>Next step date<input type="date" id="f-next" min="2026-01-01" max="2028-12-31"></label>
+      <label class="wide">Comment<textarea id="f-text" placeholder="What the client said, what you offered, what happens next"></textarea></label>
+      <div class="wide"><button type="button" class="go" id="f-save">Save</button> <button type="button" class="btn" id="f-cancel">Cancel</button> <span id="save-ok" class="up" hidden>Saved.</span><span id="save-empty" class="down" hidden>Add a result or a comment first.</span><span id="save-bad" class="down" hidden>Not saved.</span></div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+// ===== CONFIG: paste your Supabase project values here (Project Settings > API) =====
+const SUPABASE_URL = 'https://jsnibfxfheclntvnzlnc.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_-eGGe59KLKSgSF9jc_boxA_OOUZ2tKv';
+// ====================================================================================
+
+const $ = (id) => document.getElementById(id);
+let sb = null, setupMsg = '';
+if (typeof d3 === 'undefined' || typeof supabase === 'undefined') setupMsg = 'The page could not load its libraries (d3 or Supabase). Check the internet connection and open this page from its GitHub Pages link, not as a file preview.';
+else if (/^PASTE/.test(SUPABASE_URL) || /^PASTE/.test(SUPABASE_ANON_KEY)) setupMsg = 'Setup needed: paste your Supabase URL and anon key in the CONFIG lines of index.html.';
+else { try { sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); } catch (e) { setupMsg = 'Supabase settings are not valid: ' + (e.message || e); } }
+window.addEventListener('error', (ev) => { const el = document.getElementById('l-err'); if (el && !el.textContent) el.textContent = 'Error: ' + (ev.message || 'script error'); });
+const D = {};            // sales datasets by name
+let LIST = [], LOG = {}, NOTES = [];
+const fs = { client: null, filter: 'all', seg: 'Public Sector' };
+
+const money = (n) => n == null ? '—' : '$' + d3.format(',.0f')(n);
+const short = (n) => { if (n == null) return '—'; const a = Math.abs(n); return (n < 0 ? '-' : '') + '$' + (a >= 1e6 ? d3.format('.2f')(a / 1e6) + 'M' : a >= 1e4 ? d3.format('.0f')(a / 1e3) + 'K' : a >= 1e3 ? d3.format('.1f')(a / 1e3) + 'K' : d3.format('.0f')(a)); };
+const sdollar = (n) => n == null ? '—' : (n > 0 ? '+' : n < 0 ? '-' : '') + short(Math.abs(n));
+const pct = (n) => n == null ? '—' : (n > 0 ? '+' : n < 0 ? '-' : '') + d3.format('.1f')(Math.abs(n)) + '%';
+const cls = (n) => n > 0 ? 'up' : n < 0 ? 'down' : '';
+const put = (id, text, n) => { const e = $(id); e.textContent = text; e.classList.remove('up', 'down'); if (n != null && cls(n)) e.classList.add(cls(n)); };
+const mk = (tag, cl, text) => { const e = document.createElement(tag); if (cl) e.className = cl; if (text != null) e.textContent = text; return e; };
+
+/* ---------- login ---------- */
+async function start() {
+  if (!sb) { showLogin(); $('l-err').textContent = setupMsg; $('login-form').querySelector('button').disabled = true; return; }
+  const { data } = await sb.auth.getSession();
+  if (data.session) enter(data.session); else showLogin();
+}
+function showLogin() { $('app').hidden = true; $('login').hidden = false; }
+async function enter(session) {
+  $('login').hidden = true; $('app').hidden = false;
+  $('who-am-i').textContent = session.user.email || '';
+  try { await loadAll(); } catch (e) { $('takeaway').textContent = 'Could not load the data: ' + (e.message || e); }
+}
+$('login-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault(); $('l-err').textContent = '';
+  const { data, error } = await sb.auth.signInWithPassword({ email: $('l-email').value.trim(), password: $('l-pass').value });
+  if (error) { $('l-err').textContent = 'Wrong email or password.'; return; }
+  enter(data.session);
+});
+$('signout').addEventListener('click', async () => { await sb.auth.signOut(); showLogin(); });
+$('refresh').addEventListener('click', () => loadAll().catch(() => {}));
+if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') showLogin(); });
+
+/* ---------- tabs ---------- */
+function show(t) {
+  ['sales', 'calls'].forEach((n) => { $('tab-' + n).hidden = n !== t; });
+  document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  history.replaceState(null, '', '#' + t);
+  if (t === 'sales') drawCharts();
+}
+document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+
+/* ---------- data ---------- */
+async function loadAll() {
+  const ds = await sb.from('datasets').select('name,rows');
+  if (ds.error) throw ds.error;
+  ds.data.forEach((r) => { D[r.name] = r.rows; });
+  await loadCalls();
+  drawSales();
+  if (location.hash === '#calls') show('calls');
+}
+async function loadCalls() {
+  const [l, c, n] = await Promise.all([
+    sb.from('call_list').select('*').order('rank'),
+    sb.from('call_log').select('*'),
+    sb.from('notes').select('*').order('at', { ascending: false }).limit(30)
+  ]);
+  const err = l.error || c.error || n.error; if (err) throw err;
+  LIST = l.data; LOG = {}; c.data.forEach((r) => { LOG[r.client_id] = r; }); NOTES = n.data;
+  drawCalls();
+}
+
+/* ---------- sales page ---------- */
+const kpiRow = (y) => (D.kpi || []).find((r) => +r.year === y);
+function drawSales() {
+  const k = kpiRow(2026), k25 = kpiRow(2025), s = D.segments;
+  if (k) {
+    put('k-sales', short(k.sales_ytd)); put('k-sales-a', pct(k.pct_vs_2025), k.pct_vs_2025); put('k-sales-b', pct(k.pct_vs_2024), k.pct_vs_2024);
+    put('k-orders', d3.format(',')(k.orders_ytd)); put('k-orders-a', pct(k.orders_pct_vs_2025), k.orders_pct_vs_2025);
+    put('k-avg', money(k.avg_order)); put('k-avg-a', pct(k.avg_pct_vs_2025), k.avg_pct_vs_2025);
+    put('k-ahead', short(k.booked_before_jan1)); put('k-ahead-a', pct(k.ahead_pct_vs_2025), k.ahead_pct_vs_2025);
+    if (k25) put('k-ahead-b', short(k25.booked_before_jan1));
+  }
+  const t = $('takeaway');
+  if (k && s) {
+    t.replaceChildren();
+    const b = (x, n) => { const e = mk('b', n != null ? cls(n) : '', x); return e; };
+    t.append('Sales are ', b(short(k.sales_ytd)), ', ', b(pct(k.pct_vs_2025), k.pct_vs_2025), ' against the same date in 2025. Orders are down more than the average order is up, so the gap is volume. Biggest drops by segment: ');
+    s.filter((r) => r.diff_vs_2025 < 0).slice(0, 3).forEach((r, i) => { t.append(i ? ', ' : '', r.segment + ' ', b(sdollar(r.diff_vs_2025), r.diff_vs_2025)); });
+    t.append('.');
+  }
+  table('seg-rows', s, (r) => [[r.segment, 'l'], [money(r.sales_2026)], [money(r.sales_2025)], [sdollar(r.diff_vs_2025), cls(r.diff_vs_2025)], [pct(r.pct_vs_2025), cls(r.pct_vs_2025)], [pct(r.pct_vs_2024), cls(r.pct_vs_2024)], [d3.format(',')(r.orders_2026)], [money(r.avg_order_2026)], [d3.format('.1f')(r.share_2026) + '%']]);
+  table('ahead-rows', s && [...s].sort((a, b) => b.booked_before_jan1_2025 - a.booked_before_jan1_2025), (r) => [[r.segment, 'l'], [money(r.booked_before_jan1_2024)], [money(r.booked_before_jan1_2025)], [money(r.booked_before_jan1_2026), cls(r.booked_before_jan1_2026 - r.booked_before_jan1_2025)]]);
+  table('dec-rows', s && [...s].sort((a, b) => b.dec_full_avg_2022_25 - a.dec_full_avg_2022_25), (r) => [[r.segment, 'l'], [money(r.dec1_11_2024)], [money(r.dec1_11_2025)], [money(r.dec1_11_2026)], [money(r.dec_full_avg_2022_25)]]);
+  const w = D.winter || [], segs = [...new Set(w.map((r) => r.segment))], sel = $('seg-pick');
+  if (!segs.includes(fs.seg)) fs.seg = segs[0];
+  sel.replaceChildren(...segs.map((x) => new Option(x, x))); sel.value = fs.seg;
+  sel.onchange = () => { fs.seg = sel.value; drawWinter(); };
+  drawWinter();
+  drawCharts();
+}
+function table(id, rows, fn) {
+  const tb = $(id); tb.replaceChildren();
+  if (!rows) { const tr = mk('tr'); const td = mk('td', 'msg', 'No data.'); td.colSpan = 12; tr.append(td); tb.append(tr); return; }
+  rows.forEach((r) => { const tr = mk('tr'); fn(r).forEach(([t, c]) => { const td = mk('td', c || '', t == null ? '' : String(t)); tr.append(td); }); tb.append(tr); });
+}
+function drawWinter() {
+  table('winter-rows', (D.winter || []).filter((r) => r.segment === fs.seg), (r) => [[r.client, 'l'], [r.subsegment, 'l'], [money(r.winter_sales)], [r.bookings], [r.last_booked], [r.last_event], [r.booked_2026_events], [r.email, 'l'], [r.phone, 'l']]);
+}
+const cw = (el) => Math.max(280, el.clientWidth || 600);
+function tipFor(el) { let t = el.querySelector('.tip'); if (!t) { t = mk('div', 'tip'); el.appendChild(t); } return t; }
+function drawCharts() {
+  if ($('tab-sales').hidden) return;
+  drawPace(); drawGap(); drawSeason();
+}
+function drawPace() {
+  const el = $('pace'), rows = D.pace; if (!rows) return;
+  el.replaceChildren();
+  const W = cw(el), H = 300, m = { t: 14, r: 16, b: 28, l: 58 };
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Cumulative sales by booking date for 2024, 2025 and 2026');
+  const n = rows.length, x = d3.scaleLinear([0, n - 1], [m.l, W - m.r]);
+  const maxY = d3.max(rows, (r) => Math.max(r.y2024 || 0, r.y2025 || 0, r.y2026 || 0));
+  const y = d3.scaleLinear([0, maxY * 1.05], [H - m.b, m.t]).nice();
+  svg.append('g').selectAll('line').data(y.ticks(5)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', (d) => y(d)).attr('y2', (d) => y(d)).style('stroke', 'var(--grid)');
+  svg.append('g').selectAll('text').data(y.ticks(5)).join('text').attr('x', m.l - 6).attr('y', (d) => y(d) + 4).attr('text-anchor', 'end').style('fill', 'var(--muted)').style('font-size', '12px').text((d) => d ? d3.format('$.2s')(d).replace('G', 'B') : '$0');
+  const starts = rows.map((r, i) => [r.day, i]).filter((a) => a[0].endsWith(' 01')), every = W < 520 ? 2 : 1;
+  svg.append('g').selectAll('text').data(starts.filter((a, i) => i % every === 0)).join('text').attr('x', (d) => x(d[1])).attr('y', H - 8).attr('text-anchor', 'middle').style('fill', 'var(--muted)').style('font-size', '12px').text((d) => d[0].slice(0, 3));
+  [['y2024', '2024', 'var(--c3)'], ['y2025', '2025', 'var(--c2)'], ['y2026', '2026', 'var(--c1)']].forEach(([f, l, c]) => {
+    const ln = d3.line().defined((r) => r[f] != null).x((r) => x(rows.indexOf(r))).y((r) => y(r[f]));
+    svg.append('path').attr('d', ln(rows)).attr('fill', 'none').style('stroke', c).attr('stroke-width', f === 'y2026' ? 2.5 : 1.8);
+    const last = [...rows].reverse().find((r) => r[f] != null), lx = x(rows.indexOf(last));
+    svg.append('text').attr('x', Math.min(W - m.r - 2, lx + 4)).attr('y', y(last[f]) + (f === 'y2024' ? -6 : f === 'y2025' ? 12 : 4)).attr('text-anchor', lx > W - 70 ? 'end' : 'start').style('fill', c).style('font-size', '12px').text(l + ' ' + short(last[f]));
+  });
+  const tip = tipFor(el);
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+    .on('mousemove', (ev) => {
+      const [px] = d3.pointer(ev), i = Math.max(0, Math.min(n - 1, Math.round(x.invert(px)))), r = rows[i];
+      tip.style.display = 'block'; tip.replaceChildren(); tip.append(mk('div', '', r.day));
+      [['2026', r.y2026], ['2025', r.y2025], ['2024', r.y2024]].forEach(([l, v]) => tip.append(mk('div', '', l + ': ' + (v == null ? '—' : money(v)))));
+      const bx = el.getBoundingClientRect(); let left = ev.clientX - bx.left + 12; if (left > W - 150) left = ev.clientX - bx.left - 150;
+      tip.style.left = left + 'px'; tip.style.top = '10px';
+    }).on('mouseleave', () => { tip.style.display = 'none'; });
+}
+function drawGap() {
+  const el = $('gap'), rows = D.segments; if (!rows) return;
+  el.replaceChildren();
+  const W = cw(el), rh = 30, m = { t: 6, r: 70, b: 6, l: 112 }, H = rows.length * rh + m.t + m.b;
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Change in sales versus 2025 by segment');
+  const ext = d3.extent(rows, (r) => r.diff_vs_2025), x = d3.scaleLinear([Math.min(0, ext[0]), Math.max(0, ext[1])], [m.l, W - m.r]);
+  const y = d3.scaleBand(rows.map((r) => r.segment), [m.t, H - m.b]).padding(0.25);
+  svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--c3)');
+  svg.selectAll('rect.b').data(rows).join('rect').attr('class', 'b').attr('x', (r) => Math.min(x(0), x(r.diff_vs_2025))).attr('y', (r) => y(r.segment)).attr('width', (r) => Math.abs(x(r.diff_vs_2025) - x(0))).attr('height', y.bandwidth()).style('fill', (r) => r.diff_vs_2025 < 0 ? 'var(--bad)' : 'var(--c1)');
+  svg.selectAll('text.n').data(rows).join('text').attr('class', 'n').attr('x', m.l - 8).attr('y', (r) => y(r.segment) + y.bandwidth() / 2 + 4).attr('text-anchor', 'end').style('fill', 'var(--fg)').style('font-size', '12px').text((r) => r.segment);
+  svg.selectAll('text.v').data(rows).join('text').attr('class', 'v').attr('x', (r) => r.diff_vs_2025 < 0 ? x(r.diff_vs_2025) - 4 : x(r.diff_vs_2025) + 4).attr('y', (r) => y(r.segment) + y.bandwidth() / 2 + 4).attr('text-anchor', (r) => r.diff_vs_2025 < 0 ? 'end' : 'start').style('fill', 'var(--muted)').style('font-size', '12px').text((r) => sdollar(r.diff_vs_2025));
+}
+function drawSeason() {
+  const el = $('season'), rows = D.season; if (!rows) return;
+  el.replaceChildren();
+  const segs = [...new Set(rows.map((r) => r.segment))], months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const W = cw(el), m = { t: 22, r: 6, b: 6, l: 104 }, c = (W - m.l - m.r) / 12, rh = 30, H = m.t + segs.length * rh + m.b;
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Average sales booked per month by segment, 2022 to 2025');
+  svg.selectAll('text.mo').data(months).join('text').attr('class', 'mo').attr('x', (d, i) => m.l + c * i + c / 2).attr('y', 14).attr('text-anchor', 'middle').style('fill', 'var(--muted)').style('font-size', '12px').text((d) => d);
+  svg.selectAll('text.sg').data(segs).join('text').attr('class', 'sg').attr('x', m.l - 8).attr('y', (d, i) => m.t + i * rh + rh / 2 + 4).attr('text-anchor', 'end').style('fill', 'var(--fg)').style('font-size', '12px').text((d) => d);
+  const tip = tipFor(el);
+  svg.selectAll('g.c').data(rows).join('g').attr('class', 'c').each(function (r) {
+    const i = segs.indexOf(r.segment), g = d3.select(this);
+    g.append('rect').attr('x', m.l + c * (r.month - 1) + 1).attr('y', m.t + i * rh + 1).attr('width', c - 2).attr('height', rh - 2).attr('rx', 3).style('fill', `color-mix(in srgb, var(--c1) ${Math.round(Math.min(100, r.share_of_year * 3.2))}%, transparent)`);
+    if (c > 26) g.append('text').attr('x', m.l + c * (r.month - 1) + c / 2).attr('y', m.t + i * rh + rh / 2 + 4).attr('text-anchor', 'middle').style('fill', 'var(--fg)').style('font-size', '12px').text(r.avg_booked >= 500 ? d3.format('.0f')(r.avg_booked / 1000) : '');
+    g.on('mousemove', (ev) => { tip.style.display = 'block'; tip.textContent = r.segment + ' · ' + r.month_name + ': ' + money(r.avg_booked) + ' booked on average (' + d3.format('.1f')(r.share_of_year) + '% of the year)'; const bx = el.getBoundingClientRect(); let left = ev.clientX - bx.left + 12; if (left > W - 260) left = Math.max(4, W - 260); tip.style.left = left + 'px'; tip.style.top = (ev.clientY - bx.top - 34) + 'px'; }).on('mouseleave', () => { tip.style.display = 'none'; });
+  });
+  [10, 11, 12].forEach((mo) => svg.append('rect').attr('x', m.l + c * (mo - 1)).attr('y', m.t).attr('width', c).attr('height', segs.length * rh).attr('fill', 'none').style('stroke', 'var(--muted)').attr('stroke-dasharray', '3 3'));
+}
+window.addEventListener('resize', () => { clearTimeout(window.__rz); window.__rz = setTimeout(drawCharts, 150); });
+
+/* ---------- calls page ---------- */
+const today = () => new Date().toLocaleDateString('en-CA');
+function view() {
+  const t = today();
+  return LIST.map((r) => {
+    const c = LOG[r.id]; let status = 'Not called';
+    if (c) { const x = c.result || ''; status = (x === 'Booked' || x === 'Deposit promised') ? 'Won' : (x === 'Not interested' || x === 'Do not call') ? 'Closed' : x === 'Spoke with client' ? 'Spoke' : 'Attempted'; }
+    return { ...r, status, last_result: c ? c.result : '', last_comment: c ? c.comment : '', last_by: c ? c.by_name : '', overdue: (!c && r.due && r.due < t) ? 1 : 0 };
+  });
+}
+function drawCalls() {
+  const v = view(), n = (f) => v.filter(f).length;
+  const st = { total: v.length, not_called: n((r) => r.status === 'Not called'), contacted: n((r) => r.status === 'Spoke' || r.status === 'Won'), won: n((r) => r.status === 'Won'), overdue: n((r) => r.overdue === 1), quote_pending: v.filter((r) => r.kind === 'Quote follow-up' && r.status !== 'Won' && r.status !== 'Closed').reduce((a, r) => a + Number(r.value), 0) };
+  $('cs-nc').textContent = d3.format(',')(st.not_called); $('cs-spoke').textContent = d3.format(',')(st.contacted); $('cs-won').textContent = d3.format(',')(st.won); $('cs-over').textContent = d3.format(',')(st.overdue); $('cs-quote').textContent = money(st.quote_pending);
+  $('calls-take').replaceChildren(mk('b', '', d3.format(',')(st.not_called)), ' of ', mk('b', '', d3.format(',')(st.total)), ' clients on the list have not been called yet, and ', mk('b', '', d3.format(',')(st.overdue)), ' are past their due date.');
+  if (LIST.length && !LIST.some((r) => r.id === fs.client)) fs.client = LIST[0].id;
+  drawDetail(); drawRows(v); drawFeed();
+}
+function pill(s) { return mk('span', 'pill' + (s === 'Won' ? ' won' : s === 'Not called' ? ' nc' : ''), s); }
+function drawRows(v) {
+  v = v || view();
+  const tb = $('call-rows'), f = fs.filter; tb.replaceChildren();
+  v.filter((r) => f === 'all' || (f === 'open' && r.status === 'Not called') || (f === 'quote' && r.kind === 'Quote follow-up') || (f === 'buy' && r.kind === 'Buying opportunity') || (f === 'done' && r.status !== 'Not called')).forEach((r) => {
+    const tr = mk('tr', r.id === fs.client ? 'pick sel' : 'pick');
+    const cell = (t, c) => { const td = mk('td', c || ''); if (t instanceof Node) td.append(t); else td.textContent = t == null ? '' : String(t); tr.append(td); };
+    cell(r.rank); cell(r.kind, 'l'); cell(r.client, 'l'); cell(r.segment, 'l'); cell(money(r.value)); cell(r.due); cell(pill(r.status), 'l'); cell(r.last_result, 'l');
+    const bt = mk('button', 'btn', 'Log call'); bt.type = 'button'; cell(bt, 'act');
+    tr.addEventListener('click', () => openCall(r.id));
+    tb.append(tr);
+  });
+}
+function drawDetail() {
+  const box = $('detail'), r = view().find((x) => x.id === fs.client); box.replaceChildren();
+  if (!r) { box.textContent = 'Pick a client in the list or below.'; return; }
+  const line = (lab, val) => { const p = mk('p', 'dl'); p.append(mk('span', 'lab', lab), mk('b', '', (val == null || val === '') ? '—' : String(val))); return p; };
+  box.append(line('Client', r.client), line('Goal of the call', r.goal), line('What to ask', r.ask), line('Why now', r.why), line('Contact', r.contact), line('Phone', r.phone), line('Email', r.email), line('Last comment', r.last_comment));
+}
+function drawFeed() {
+  const tb = $('feed-rows'); tb.replaceChildren();
+  if (!NOTES.length) { const tr = mk('tr'); const td = mk('td', 'msg', 'Nothing saved yet. The first call logged shows up here.'); td.colSpan = 6; tr.append(td); tb.append(tr); return; }
+  NOTES.forEach((r) => {
+    const tr = mk('tr', r.kind === 'Question' ? 'ask' : '');
+    [String(r.at || '').slice(0, 16).replace('T', ' '), r.by_name, r.client, r.kind, r.result || '', r.text || ''].forEach((t, i) => tr.append(mk('td', 'l' + (i === 5 ? ' wrapc' : ''), t)));
+    tb.append(tr);
+  });
+}
+const dlg = $('call-dlg');
+function openCall(id) {
+  fs.client = id;
+  ['save-ok', 'save-empty', 'save-bad'].forEach((i) => { $(i).hidden = true; });
+  $('f-text').value = ''; $('f-result').value = ''; $('f-next').value = ''; $('f-kind').value = 'Update';
+  const r = LIST.find((x) => x.id === id); $('dlg-title').textContent = r ? 'Log a call: ' + r.client : 'Log a call';
+  drawDetail(); drawRows();
+  if (!dlg.open) dlg.showModal();
+}
+function closeCall() { if (dlg.open) dlg.close(); }
+$('dlg-x').addEventListener('click', closeCall); $('f-cancel').addEventListener('click', closeCall);
+dlg.addEventListener('click', (ev) => { if (ev.target === dlg) closeCall(); });
+$('f-filter').addEventListener('change', () => { fs.filter = $('f-filter').value; drawRows(); });
+$('f-save').addEventListener('click', async () => {
+  ['save-ok', 'save-empty', 'save-bad'].forEach((i) => { $(i).hidden = true; });
+  const item = LIST.find((r) => r.id === fs.client);
+  const text = $('f-text').value.trim(), result = $('f-result').value, kind = $('f-kind').value, who = $('f-who').value;
+  const nx = $('f-next'), next = (nx.value && nx.validity.valid) ? nx.value : null;
+  if (!item) { $('save-bad').hidden = false; return; }
+  if (!text && !result) { $('save-empty').hidden = false; return; }
+  try {
+    if (kind === 'Update' && result) {
+      const a = await sb.from('call_log').upsert({ client_id: item.id, client: item.client, result, comment: text, next_step: next, by_name: who, at: new Date().toISOString() }, { onConflict: 'client_id' });
+      if (a.error) throw a.error;
+    }
+    const b = await sb.from('notes').insert({ client_id: item.id, client: item.client, kind, result, text, by_name: who });
+    if (b.error) throw b.error;
+    $('save-ok').hidden = false; $('f-text').value = ''; $('f-result').value = ''; nx.value = '';
+    await loadCalls();
+    setTimeout(closeCall, 900);
+  } catch (e) { $('save-bad').hidden = false; $('save-bad').textContent = 'Not saved: ' + (e.message || e); }
+});
+setInterval(() => { if (!$('app').hidden && !$('tab-calls').hidden) loadCalls().catch(() => {}); }, 60000);
+
+start();
+</script>
+</body>
+</html>
