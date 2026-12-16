@@ -97,6 +97,7 @@ td.act{text-align:right}
 <section><h2>Pace: cumulative sales by booking date</h2><p class="sub">Each line starts with what was booked before Jan 1 for that year's events, then adds bookings day by day.</p><div class="chart" id="pace">—</div></section>
 <section><h2>Month by month vs last year</h2>
 <p class="take" id="mo-take">—</p>
+<div class="grid4" id="mo-cards"></div>
 <div class="sel1"><select id="mo-seg" aria-label="Segment"></select> <select id="mo-view" aria-label="View"><option value="bs">Booked in the month</option><option value="ev">Events held in the month</option></select></div>
 <p class="sub" id="mo-note"></p>
 <div class="chart" id="monthly">—</div>
@@ -301,6 +302,16 @@ function drawMonthly() {
     const ch = cur.bs_2025 ? (cur.bs_2026 - cur.bs_2025) / cur.bs_2025 * 100 : null;
     take.replaceChildren(cn + ' so far: ', mk('b', '', short(cur.bs_2026)), ' booked for 2026 events against ', mk('b', '', short(cur.bs_2025)), ' in the same days of ' + cn + ' 2025 (', mk('b', cls(ch), pct(ch)), ').' + (cur.bn_2025 > 0 ? ' Another ' + short(cur.bn_2025) + ' was booked in ' + cn + ' 2025 for 2026 events; that part cannot be compared yet because the export has no 2027 events.' : ''));
   }
+  // cards: the active month to date, for the selected segment
+  const cc = rows.find((r) => r.month === cm), cbox = $('mo-cards'); cbox.replaceChildren();
+  if (cc) {
+    const pc = (a, b) => b ? (a - b) / b * 100 : null;
+    const chgSpan = (a, b) => { const p = pc(a, b), e = mk('span', cls(p), pct(p)); return e; };
+    const card = (lab, big, ...kids) => { const c = mk('div', 'card'); c.append(mk('span', 'lab', lab), mk('b', 'big', big)); const ch = mk('span', 'chg'); ch.append(...kids); c.append(ch); cbox.append(c); };
+    card('Booked ' + META.month_label + ' (events of 2026)', short(cc.bs_2026), 'vs 2025 same days ' + short(cc.bs_2025) + ' ', chgSpan(cc.bs_2026, cc.bs_2025), ' · vs 2024 ' + short(cc.bs_2024) + ' ', chgSpan(cc.bs_2026, cc.bs_2024));
+    if (cc.bsf_2025 != null) card(META.month_name + ' 2025, full month', short(cc.bsf_2025), 'Same days ' + META.month_label + ': ' + short(cc.bs_2025) + '. 2026 is at ' + (cc.bsf_2025 ? d3.format('.0f')(cc.bs_2026 / cc.bsf_2025 * 100) : 0) + '% of last year\'s full month. 2024 full month: ' + short(cc.bsf_2024));
+    card('Events held in ' + META.month_name + ', booked so far', short(cc.ev_2026), 'vs 2025 at the same date ' + short(cc.ev_2025) + ' ', chgSpan(cc.ev_2026, cc.ev_2025));
+  }
   const v = fs.moView, f = (y) => rows.map((r) => r[v + '_' + y]);
   $('mo-note').textContent = v === 'bs'
     ? 'Sales booked in each calendar month for events held that same year. ' + META.month_name + ' counts ' + META.month_label + ' in every year. Bookings made for next year\'s events are in the last columns.'
@@ -341,7 +352,7 @@ function drawMonthly() {
     const fut = isFuture(r), a = r[v + '_2024'], b = r[v + '_2025'], c = fut ? null : r[v + '_2026'], d = chg(b, c);
     if (!fut) { tot.a += a || 0; tot.b += b || 0; tot.c += c || 0; }
     const tr = mk('tr', r.month === cm ? 'sel' : '');
-    const cells = [[MO[r.month - 1], 'l'], [money(a)], [money(b)], [c == null ? '—' : money(c)], [d == null ? '' : sdollar(d), cls(d)], [(d == null || !b) ? '' : pct(d / b * 100), cls(d)]];
+    const cells = [[MO[r.month - 1] + (r.month === cm && v === 'bs' ? ' (to date)' : ''), 'l'], [money(a)], [money(b)], [c == null ? '—' : money(c)], [d == null ? '' : sdollar(d), cls(d)], [(d == null || !b) ? '' : pct(d / b * 100), cls(d)]];
     if (v === 'bs') cells.push([r.bn_2024 ? money(r.bn_2024) : '—'], [r.bn_2025 ? money(r.bn_2025) : '—'], ['not in export']);
     cells.forEach(([t, cl]) => tr.append(mk('td', cl || '', t))); tb.append(tr);
   });
