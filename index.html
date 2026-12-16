@@ -80,7 +80,7 @@ td.act{text-align:right}
 <header>
   <h1>Utah Inflatables - Sales dashboard</h1>
   <p class="take" id="takeaway">—</p>
-  <p class="sub">Sales of events held in each year, counting what was booked up to Dec 11 of that year (the same rule as the ERS Dashboard tab). Data through Dec 10, 2026.</p>
+  <p class="sub">Sales of events held in each year, counting what was booked up to <span id="cut-lab">Dec 11</span> of that year (the same rule as the ERS Dashboard tab). Data through <span id="asof-lab">Dec 10, 2026</span>. <span id="upd"></span></p>
 </header>
 <div class="bar">
   <nav class="tabs"><button type="button" data-tab="sales" class="on">Sales overview</button><button type="button" data-tab="calls">Michelle: calls</button></nav>
@@ -89,7 +89,7 @@ td.act{text-align:right}
 
 <div id="tab-sales">
 <div class="grid4">
-<div class="card"><span class="lab">Sales 2026 (through Dec 11)</span><b class="big" id="k-sales">—</b><span class="chg">vs 2025 <span id="k-sales-a">—</span> · vs 2024 <span id="k-sales-b">—</span></span></div>
+<div class="card"><span class="lab" id="k-sales-lab">Sales 2026 (through Dec 11)</span><b class="big" id="k-sales">—</b><span class="chg">vs 2025 <span id="k-sales-a">—</span> · vs 2024 <span id="k-sales-b">—</span></span></div>
 <div class="card"><span class="lab">Orders</span><b class="big" id="k-orders">—</b><span class="chg">vs 2025 <span id="k-orders-a">—</span></span></div>
 <div class="card"><span class="lab">Average order</span><b class="big" id="k-avg">—</b><span class="chg">vs 2025 <span id="k-avg-a">—</span></span></div>
 <div class="card"><span class="lab">Already booked on Jan 1</span><b class="big" id="k-ahead">—</b><span class="chg">vs 2025 <span id="k-ahead-a">—</span> · 2025 was <span id="k-ahead-b">—</span></span></div>
@@ -106,16 +106,16 @@ td.act{text-align:right}
 <section><h2>Head start: sales already booked when the year began</h2><p class="sub">Sales for each year's events that were booked before Jan 1. This is the number to grow with early bookings for 2027.</p>
 <div class="tw"><table><thead><tr><th class="l">Segment</th><th>2024</th><th>2025</th><th>2026</th></tr></thead><tbody id="ahead-rows"></tbody></table></div></section>
 <section><h2>Seasonality: when each segment books</h2><p class="sub">Average sales booked in each calendar month, 2022-2025 (dollars in thousands). Darker means a larger share of that segment's year. The outlined columns are the months we are in now.</p><div class="chart" id="season">—</div></section>
-<section><h2>December so far</h2><p class="sub">Bookings made Dec 1-11 of each year, and the average for a full December (2022-2025). Events for 2027 are not in the export yet, so this year's December is understated.</p>
-<div class="tw"><table><thead><tr><th class="l">Segment</th><th>Dec 1-11, 2024</th><th>Dec 1-11, 2025</th><th>Dec 1-11, 2026</th><th>Full December avg</th></tr></thead><tbody id="dec-rows"></tbody></table></div></section>
-<section><h2>Who to call now, by segment</h2><p class="sub">Clients who placed bookings in Nov-Feb of 2024 or 2025, largest first. The last column says whether they already have a 2026 event.</p>
+<section><h2 id="mtd-title">December so far</h2><p class="sub" id="mtd-sub">Bookings made Dec 1-11 of each year, and the average for a full December (2022-2025). Events for 2027 are not in the export yet, so this year's December is understated.</p>
+<div class="tw"><table><thead><tr><th class="l">Segment</th><th id="mtd-h24">Dec 1-11, 2024</th><th id="mtd-h25">Dec 1-11, 2025</th><th id="mtd-h26">Dec 1-11, 2026</th><th id="mtd-hf">Full December avg</th></tr></thead><tbody id="dec-rows"></tbody></table></div></section>
+<section><h2>Who to call now, by segment</h2><p class="sub">Clients who placed bookings in Nov-Feb of <span id="win-yrs">2024 or 2025</span>, largest first. The last column says whether they already have a 2026 event.</p>
 <div class="sel1"><select id="seg-pick" aria-label="Segment"></select></div>
 <div class="tw"><table><thead><tr><th class="l">Client</th><th class="l">Subsegment</th><th>Winter bookings</th><th>Orders</th><th>Last booked</th><th>Last event</th><th>2026 event?</th><th class="l">Email</th><th class="l">Phone</th></tr></thead><tbody id="winter-rows"></tbody></table></div></section>
 <details><summary>How these numbers are built, and what is missing</summary>
-<p>Source: ERS_Dashboard_4.xlsx (sheets Old ERS 2019-2025, Old ERS 2026 and New ERS 2026; NV Events excluded). A year is the year of the event date. Sales through Dec 11 counts the Total of orders booked up to that date, the same rule as the Sales YTD cells of the ERS Dashboard tab.</p>
+<p>Source: the ERS Dashboard Google Sheet (tabs Old ERS 2019-2026 and New ERS 2026; NV Events excluded). A year is the year of the event date. Sales through Dec 11 counts the Total of orders booked up to that date, the same rule as the Sales YTD cells of the ERS Dashboard tab.</p>
 <p>Segments follow the Power BI classification: a client with a company is B2B, and only free-email clients without a company are Consumer.</p>
 <p>Missing: the export holds no events dated 2027, so bookings made now for 2027 are not visible.</p>
-<p>To update: send the new ERS Dashboard Excel and the data in Supabase is reloaded.</p></details>
+<p>To update: nothing to do. The data refreshes automatically every day from the ERS Google Sheet.</p></details>
 </div>
 
 <div id="tab-calls" hidden>
@@ -167,6 +167,7 @@ else { try { sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); } catc
 window.addEventListener('error', (ev) => { const el = document.getElementById('l-err'); if (el && !el.textContent) el.textContent = 'Error: ' + (ev.message || 'script error'); });
 const D = {};            // sales datasets by name
 let LIST = [], LOG = {}, NOTES = [];
+let META = { asof_label: 'Dec 11, 2026', cut_label: 'Dec 11', month: 12, month_name: 'December', month_label: 'Dec 1-11', winter_years: '2024 or 2025' };
 const fs = { client: null, filter: 'all', seg: 'Public Sector', moSeg: 'All', moView: 'bs' };
 
 const money = (n) => n == null ? '—' : '$' + d3.format(',.0f')(n);
@@ -213,6 +214,8 @@ async function loadAll() {
   const ds = await sb.from('datasets').select('name,rows');
   if (ds.error) throw ds.error;
   ds.data.forEach((r) => { D[r.name] = r.rows; });
+  if (D.meta && D.meta[0]) META = Object.assign(META, D.meta[0]);
+  const up = ds.data.map((r) => r.updated_at).filter(Boolean).sort().pop(); META.__updated = up || '';
   await loadCalls();
   drawSales();
   if (location.hash === '#calls') show('calls');
@@ -230,7 +233,17 @@ async function loadCalls() {
 
 /* ---------- sales page ---------- */
 const kpiRow = (y) => (D.kpi || []).find((r) => +r.year === y);
+function applyMeta() {
+  $('cut-lab').textContent = META.cut_label; $('asof-lab').textContent = META.asof_label; $('win-yrs').textContent = META.winter_years;
+  $('k-sales-lab').textContent = 'Sales 2026 (through ' + META.cut_label + ')';
+  $('mtd-title').textContent = META.month_name + ' so far';
+  $('mtd-sub').textContent = 'Bookings made ' + META.month_label + ' of each year, and the average for a full ' + META.month_name + ' (2022-2025). Events for 2027 are not in the export yet, so this year\'s ' + META.month_name + ' is understated.';
+  [['24', 2024], ['25', 2025], ['26', 2026]].forEach(([k, y]) => { $('mtd-h' + k).textContent = META.month_label + ', ' + y; });
+  $('mtd-hf').textContent = 'Full ' + META.month_name + ' avg';
+  $('upd').textContent = META.__updated ? 'Updated ' + new Date(META.__updated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '.' : '';
+}
 function drawSales() {
+  applyMeta();
   const k = kpiRow(2026), k25 = kpiRow(2025), s = D.segments;
   if (k) {
     put('k-sales', short(k.sales_ytd)); put('k-sales-a', pct(k.pct_vs_2025), k.pct_vs_2025); put('k-sales-b', pct(k.pct_vs_2024), k.pct_vs_2024);
@@ -249,7 +262,7 @@ function drawSales() {
   }
   table('seg-rows', s, (r) => [[r.segment, 'l'], [money(r.sales_2026)], [money(r.sales_2025)], [sdollar(r.diff_vs_2025), cls(r.diff_vs_2025)], [pct(r.pct_vs_2025), cls(r.pct_vs_2025)], [pct(r.pct_vs_2024), cls(r.pct_vs_2024)], [d3.format(',')(r.orders_2026)], [money(r.avg_order_2026)], [d3.format('.1f')(r.share_2026) + '%']]);
   table('ahead-rows', s && [...s].sort((a, b) => b.booked_before_jan1_2025 - a.booked_before_jan1_2025), (r) => [[r.segment, 'l'], [money(r.booked_before_jan1_2024)], [money(r.booked_before_jan1_2025)], [money(r.booked_before_jan1_2026), cls(r.booked_before_jan1_2026 - r.booked_before_jan1_2025)]]);
-  table('dec-rows', s && [...s].sort((a, b) => b.dec_full_avg_2022_25 - a.dec_full_avg_2022_25), (r) => [[r.segment, 'l'], [money(r.dec1_11_2024)], [money(r.dec1_11_2025)], [money(r.dec1_11_2026)], [money(r.dec_full_avg_2022_25)]]);
+  table('dec-rows', s && [...s].sort((a, b) => (b.month_full_avg_2022_25 ?? b.dec_full_avg_2022_25) - (a.month_full_avg_2022_25 ?? a.dec_full_avg_2022_25)), (r) => [[r.segment, 'l'], [money(r.mtd_2024 ?? r.dec1_11_2024)], [money(r.mtd_2025 ?? r.dec1_11_2025)], [money(r.mtd_2026 ?? r.dec1_11_2026)], [money(r.month_full_avg_2022_25 ?? r.dec_full_avg_2022_25)]]);
   const w = D.winter || [], segs = [...new Set(w.map((r) => r.segment))], sel = $('seg-pick');
   if (!segs.includes(fs.seg)) fs.seg = segs[0];
   sel.replaceChildren(...segs.map((x) => new Option(x, x))); sel.value = fs.seg;
@@ -281,17 +294,17 @@ function drawMonthly() {
   const all = D.monthly; if (!all || !all.length) return;
   const byMonth = (seg) => all.filter((r) => r.segment === seg).sort((a, b) => a.month - b.month);
   const A = byMonth('All'), rows = byMonth(fs.moSeg);
-  const cm = Math.max(0, ...A.filter((r) => r.bs_2026 > 0).map((r) => r.month)) || 12;
+  const cm = META.month || 12;
   const cur = A.find((r) => r.month === cm), cn = MO[cm - 1];
   const take = $('mo-take');
   if (cur) {
     const ch = cur.bs_2025 ? (cur.bs_2026 - cur.bs_2025) / cur.bs_2025 * 100 : null;
-    take.replaceChildren(cn + ' so far: ', mk('b', '', short(cur.bs_2026)), ' booked for 2026 events against ', mk('b', '', short(cur.bs_2025)), ' in ' + (cm === 12 ? 'the same days (Dec 1-11) of ' : '') + cn + ' 2025 (', mk('b', cls(ch), pct(ch)), ').' + (cur.bn_2025 > 0 ? ' Another ' + short(cur.bn_2025) + ' was booked in ' + cn + ' 2025 for 2026 events; that part cannot be compared yet because the export has no 2027 events.' : ''));
+    take.replaceChildren(cn + ' so far: ', mk('b', '', short(cur.bs_2026)), ' booked for 2026 events against ', mk('b', '', short(cur.bs_2025)), ' in the same days of ' + cn + ' 2025 (', mk('b', cls(ch), pct(ch)), ').' + (cur.bn_2025 > 0 ? ' Another ' + short(cur.bn_2025) + ' was booked in ' + cn + ' 2025 for 2026 events; that part cannot be compared yet because the export has no 2027 events.' : ''));
   }
   const v = fs.moView, f = (y) => rows.map((r) => r[v + '_' + y]);
   $('mo-note').textContent = v === 'bs'
-    ? 'Sales booked in each calendar month for events held that same year. December counts Dec 1-11 in every year. Bookings made for next year\'s events are in the last columns.'
-    : 'Sales of events held in each month, counting what was booked up to Dec 11 of that year.';
+    ? 'Sales booked in each calendar month for events held that same year. ' + META.month_name + ' counts ' + META.month_label + ' in every year. Bookings made for next year\'s events are in the last columns.'
+    : 'Sales of events held in each month, counting what was booked up to ' + META.cut_label + ' of that year.';
   const chg = (a, b) => (b == null || a == null) ? null : b - a;
   const isFuture = (r) => v === 'bs' && r.month > cm;
   // chart
@@ -392,7 +405,7 @@ function drawSeason() {
     if (c > 26) g.append('text').attr('x', m.l + c * (r.month - 1) + c / 2).attr('y', m.t + i * rh + rh / 2 + 4).attr('text-anchor', 'middle').style('fill', 'var(--fg)').style('font-size', '12px').text(r.avg_booked >= 500 ? d3.format('.0f')(r.avg_booked / 1000) : '');
     g.on('mousemove', (ev) => { tip.style.display = 'block'; tip.textContent = r.segment + ' · ' + r.month_name + ': ' + money(r.avg_booked) + ' booked on average (' + d3.format('.1f')(r.share_of_year) + '% of the year)'; const bx = el.getBoundingClientRect(); let left = ev.clientX - bx.left + 12; if (left > W - 260) left = Math.max(4, W - 260); tip.style.left = left + 'px'; tip.style.top = (ev.clientY - bx.top - 34) + 'px'; }).on('mouseleave', () => { tip.style.display = 'none'; });
   });
-  [10, 11, 12].forEach((mo) => svg.append('rect').attr('x', m.l + c * (mo - 1)).attr('y', m.t).attr('width', c).attr('height', segs.length * rh).attr('fill', 'none').style('stroke', 'var(--muted)').attr('stroke-dasharray', '3 3'));
+  [META.month - 2, META.month - 1, META.month].filter((mo) => mo >= 1).forEach((mo) => svg.append('rect').attr('x', m.l + c * (mo - 1)).attr('y', m.t).attr('width', c).attr('height', segs.length * rh).attr('fill', 'none').style('stroke', 'var(--muted)').attr('stroke-dasharray', '3 3'));
 }
 window.addEventListener('resize', () => { clearTimeout(window.__rz); window.__rz = setTimeout(drawCharts, 150); });
 
