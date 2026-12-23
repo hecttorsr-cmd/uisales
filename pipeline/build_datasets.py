@@ -35,7 +35,8 @@ def rows_to_frame(values):
     if not values:
         return pd.DataFrame()
     head = values[0]
-    body = [r + [None] * (len(head) - len(r)) for r in values[1:]]
+    n = len(head)
+    body = [(r + [None] * (n - len(r)))[:n] for r in values[1:]]  # pad short rows, drop stray cells to the right of the header
     df = pd.DataFrame(body, columns=head)
     df = df.replace('', np.nan)
     for c in ('Start Datetime', 'Activation Datetime'):
