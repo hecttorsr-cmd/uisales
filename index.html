@@ -127,12 +127,12 @@ td.act{text-align:right}
 <div class="card"><span class="lab">Not called yet</span><b class="big" id="cs-nc">—</b></div>
 <div class="card"><span class="lab">Spoke with a client</span><b class="big" id="cs-spoke">—</b></div>
 <div class="card"><span class="lab">Booked or deposit promised</span><b class="big" id="cs-won">—</b></div>
-<div class="card"><span class="lab">Past due and not called</span><b class="big" id="cs-over">—</b></div>
+<div class="card"><span class="lab">Past due (call or follow-up)</span><b class="big" id="cs-over">—</b></div>
 <div class="card"><span class="lab">Open quote value, not won yet</span><b class="big" id="cs-quote">—</b></div>
 </div></section>
 <section id="list-sec"><h2>Call list</h2>
 <p class="sub">Click a row, or press Log call, to open its goal, what to ask and the form to log the call.</p>
-<div class="sel1"><select id="f-filter" aria-label="Show"><option value="all">All</option><option value="open">Not called yet</option><option value="quote">Quote follow-ups</option><option value="buy">Buying opportunities</option><option value="done">Called</option></select></div>
+<div class="sel1"><select id="f-filter" aria-label="Show"><option value="all">All</option><option value="open">Not called yet</option><option value="quote">Quote follow-ups</option><option value="buy">Buying opportunities</option><option value="done">Called</option><option value="due">Due now or overdue</option><option value="fu">Scheduled follow-ups</option></select></div>
 <div class="tw"><table><thead><tr><th>#</th><th class="l">Type</th><th class="l">Client</th><th class="l">Segment</th><th>Value</th><th>Due</th><th class="l">Status</th><th class="l">Last result</th><th></th></tr></thead><tbody id="call-rows"></tbody></table></div></section>
 <section id="feed-sec"><h2>Activity</h2><p class="sub">Latest entries, newest first. Questions are shaded.</p>
 <div class="tw"><table><thead><tr><th class="l">When</th><th class="l">Who</th><th class="l">Client</th><th class="l">Entry</th><th class="l">Result</th><th class="l">Comment</th></tr></thead><tbody id="feed-rows"></tbody></table></div></section>
@@ -146,10 +146,12 @@ td.act{text-align:right}
     <div class="form" id="logform">
       <label>Who is writing<select id="f-who"><option>Michelle</option><option>Héctor</option><option>Ricky</option></select></label>
       <label>Entry<select id="f-kind"><option value="Update">Call update</option><option value="Question">Question for Michelle</option><option value="Answer">Answer</option></select></label>
-      <label>Result of the call<select id="f-result"><option value="">No call, comment only</option><option>Spoke with client</option><option>Left voicemail</option><option>No answer</option><option>Wrong number</option><option>Deposit promised</option><option>Booked</option><option>Not interested</option><option>Do not call</option></select></label>
-      <label>Next step date<input type="date" id="f-next" min="2026-01-01" max="2028-12-31"></label>
+      <label>Result of the call<select id="f-result"><option value="">No call, comment only</option><option>Spoke with client</option><option>Left voicemail</option><option>Email sent</option><option>No answer</option><option>No phone number</option><option>Wrong number</option><option>Deposit promised</option><option>Booked</option><option>Not interested</option><option>Do not call</option></select></label>
+      <label id="l-ord" hidden>Order number<input type="text" id="f-ord" placeholder="#4519"></label>
+      <label id="l-amt" hidden>Amount ($)<input type="number" id="f-amt" min="0" step="0.01"></label>
+      <label>Next step date (required after a conversation or a booking)<input type="date" id="f-next" min="2026-01-01" max="2028-12-31"></label>
       <label class="wide">Comment<textarea id="f-text" placeholder="What the client said, what you offered, what happens next"></textarea></label>
-      <div class="wide"><button type="button" class="go" id="f-save">Save</button> <button type="button" class="btn" id="f-cancel">Cancel</button> <span id="save-ok" class="up" hidden>Saved.</span><span id="save-empty" class="down" hidden>Add a result or a comment first.</span><span id="save-bad" class="down" hidden>Not saved.</span></div>
+      <div class="wide"><button type="button" class="go" id="f-save">Save</button> <button type="button" class="btn" id="f-cancel">Cancel</button> <span id="save-ok" class="up" hidden>Saved.</span><span id="save-empty" class="down" hidden>Add a result or a comment first.</span><span id="save-bad" class="down" hidden>Not saved.</span><span id="save-need" class="down" hidden></span></div>
     </div>
   </div>
 </dialog>
@@ -225,7 +227,7 @@ async function loadCalls() {
   const [l, c, n] = await Promise.all([
     sb.from('call_list').select('*').order('rank'),
     sb.from('call_log').select('*'),
-    sb.from('notes').select('*').order('at', { ascending: false }).limit(30)
+    sb.from('notes').select('*').order('at', { ascending: false }).limit(300)
   ]);
   const err = l.error || c.error || n.error; if (err) throw err;
   LIST = l.data; LOG = {}; c.data.forEach((r) => { LOG[r.client_id] = r; }); NOTES = n.data;
@@ -427,14 +429,20 @@ function view() {
   return LIST.map((r) => {
     const c = LOG[r.id]; let status = 'Not called';
     if (c) { const x = c.result || ''; status = (x === 'Booked' || x === 'Deposit promised') ? 'Won' : (x === 'Not interested' || x === 'Do not call') ? 'Closed' : x === 'Spoke with client' ? 'Spoke' : 'Attempted'; }
-    return { ...r, status, last_result: c ? c.result : '', last_comment: c ? c.comment : '', last_by: c ? c.by_name : '', overdue: (!c && r.due && r.due < t) ? 1 : 0 };
+    else if (r.kind === 'Follow-up' && r.due && r.due > t) status = 'Scheduled';
+    const nx = c && c.next_step ? String(c.next_step).slice(0, 10) : '';
+    const open = status !== 'Won' && status !== 'Closed';
+    const due = c ? nx : (r.due || '');
+    const overdue = (!c && r.due && r.due < t) || (c && open && nx && nx < t) ? 1 : 0;
+    const mn = NOTES.find((x) => x.client_id === r.id && x.kind === 'Question' && x.by_name !== 'Michelle');
+    return { ...r, status, due, due_now: (open && due && due <= t) ? 1 : 0, last_result: c ? c.result : '', last_comment: c ? c.comment : '', last_by: c ? c.by_name : '', overdue, mnote: mn ? mn.text : '' };
   });
 }
 function drawCalls() {
   const v = view(), n = (f) => v.filter(f).length;
-  const st = { total: v.length, not_called: n((r) => r.status === 'Not called'), contacted: n((r) => r.status === 'Spoke' || r.status === 'Won'), won: n((r) => r.status === 'Won'), overdue: n((r) => r.overdue === 1), quote_pending: v.filter((r) => r.kind === 'Quote follow-up' && r.status !== 'Won' && r.status !== 'Closed').reduce((a, r) => a + Number(r.value), 0) };
+  const st = { total: v.filter((r) => r.kind !== 'Follow-up').length, not_called: n((r) => r.status === 'Not called'), contacted: n((r) => r.status === 'Spoke' || r.status === 'Won'), won: n((r) => r.status === 'Won'), overdue: n((r) => r.overdue === 1), quote_pending: v.filter((r) => r.kind === 'Quote follow-up' && r.status !== 'Won' && r.status !== 'Closed').reduce((a, r) => a + Number(r.value), 0) };
   $('cs-nc').textContent = d3.format(',')(st.not_called); $('cs-spoke').textContent = d3.format(',')(st.contacted); $('cs-won').textContent = d3.format(',')(st.won); $('cs-over').textContent = d3.format(',')(st.overdue); $('cs-quote').textContent = money(st.quote_pending);
-  $('calls-take').replaceChildren(mk('b', '', d3.format(',')(st.not_called)), ' of ', mk('b', '', d3.format(',')(st.total)), ' clients on the list have not been called yet, and ', mk('b', '', d3.format(',')(st.overdue)), ' are past their due date.');
+  $('calls-take').replaceChildren(mk('b', '', d3.format(',')(st.not_called)), ' of ', mk('b', '', d3.format(',')(st.total)), ' list items have not been called yet. Past due: ', mk('b', '', d3.format(',')(st.overdue)), '. To do today or earlier: ', mk('b', '', d3.format(',')(n((r) => r.due_now === 1))), ' (use the filter "Due now or overdue").');
   if (LIST.length && !LIST.some((r) => r.id === fs.client)) fs.client = LIST[0].id;
   drawDetail(); drawRows(v); drawFeed();
 }
@@ -442,10 +450,10 @@ function pill(s) { return mk('span', 'pill' + (s === 'Won' ? ' won' : s === 'Not
 function drawRows(v) {
   v = v || view();
   const tb = $('call-rows'), f = fs.filter; tb.replaceChildren();
-  v.filter((r) => f === 'all' || (f === 'open' && r.status === 'Not called') || (f === 'quote' && r.kind === 'Quote follow-up') || (f === 'buy' && r.kind === 'Buying opportunity') || (f === 'done' && r.status !== 'Not called')).forEach((r) => {
+  v.filter((r) => f === 'all' || (f === 'open' && r.status === 'Not called') || (f === 'quote' && r.kind === 'Quote follow-up') || (f === 'buy' && r.kind === 'Buying opportunity') || (f === 'done' && r.status !== 'Not called') || (f === 'due' && r.due_now === 1) || (f === 'fu' && r.kind === 'Follow-up')).sort((a, b) => f === 'due' || f === 'fu' ? String(a.due || '9').localeCompare(String(b.due || '9')) : 0).forEach((r) => {
     const tr = mk('tr', r.id === fs.client ? 'pick sel' : 'pick');
     const cell = (t, c) => { const td = mk('td', c || ''); if (t instanceof Node) td.append(t); else td.textContent = t == null ? '' : String(t); tr.append(td); };
-    cell(r.rank); cell(r.kind, 'l'); cell(r.client, 'l'); cell(r.segment, 'l'); cell(money(r.value)); cell(r.due); cell(pill(r.status), 'l'); cell(r.last_result, 'l');
+    cell(r.rank); cell(r.kind, 'l'); cell(r.mnote ? r.client + '  \u2709' : r.client, 'l'); cell(r.segment, 'l'); cell(money(r.value)); cell(r.due || '\u2014'); cell(pill(r.status), 'l'); cell(r.last_result, 'l');
     const bt = mk('button', 'btn', 'Log call'); bt.type = 'button'; cell(bt, 'act');
     tr.addEventListener('click', () => openCall(r.id));
     tb.append(tr);
@@ -455,12 +463,12 @@ function drawDetail() {
   const box = $('detail'), r = view().find((x) => x.id === fs.client); box.replaceChildren();
   if (!r) { box.textContent = 'Pick a client in the list or below.'; return; }
   const line = (lab, val) => { const p = mk('p', 'dl'); p.append(mk('span', 'lab', lab), mk('b', '', (val == null || val === '') ? '—' : String(val))); return p; };
-  box.append(line('Client', r.client), line('Goal of the call', r.goal), line('What to ask', r.ask), line('Why now', r.why), line('Contact', r.contact), line('Phone', r.phone), line('Email', r.email), line('Last comment', r.last_comment));
+  box.append(line('Client', r.client), line('Goal of the call', r.goal), line('What to ask', r.ask), line('Why now', r.why), line('Note from H\u00e9ctor', r.mnote), line('Next step date', r.due), line('Contact', r.contact), line('Phone', r.phone), line('Email', r.email), line('Last comment', r.last_comment));
 }
 function drawFeed() {
   const tb = $('feed-rows'); tb.replaceChildren();
   if (!NOTES.length) { const tr = mk('tr'); const td = mk('td', 'msg', 'Nothing saved yet. The first call logged shows up here.'); td.colSpan = 6; tr.append(td); tb.append(tr); return; }
-  NOTES.forEach((r) => {
+  NOTES.slice(0, 30).forEach((r) => {
     const tr = mk('tr', r.kind === 'Question' ? 'ask' : '');
     [String(r.at || '').slice(0, 16).replace('T', ' '), r.by_name, r.client, r.kind, r.result || '', r.text || ''].forEach((t, i) => tr.append(mk('td', 'l' + (i === 5 ? ' wrapc' : ''), t)));
     tb.append(tr);
@@ -469,8 +477,8 @@ function drawFeed() {
 const dlg = $('call-dlg');
 function openCall(id) {
   fs.client = id;
-  ['save-ok', 'save-empty', 'save-bad'].forEach((i) => { $(i).hidden = true; });
-  $('f-text').value = ''; $('f-result').value = ''; $('f-next').value = ''; $('f-kind').value = 'Update';
+  ['save-ok', 'save-empty', 'save-bad', 'save-need'].forEach((i) => { $(i).hidden = true; });
+  $('f-text').value = ''; $('f-result').value = ''; $('f-next').value = ''; $('f-kind').value = 'Update'; $('f-ord').value = ''; $('f-amt').value = ''; $('l-ord').hidden = true; $('l-amt').hidden = true;
   const r = LIST.find((x) => x.id === id); $('dlg-title').textContent = r ? 'Log a call: ' + r.client : 'Log a call';
   drawDetail(); drawRows();
   if (!dlg.open) dlg.showModal();
@@ -478,20 +486,31 @@ function openCall(id) {
 function closeCall() { if (dlg.open) dlg.close(); }
 $('dlg-x').addEventListener('click', closeCall); $('f-cancel').addEventListener('click', closeCall);
 dlg.addEventListener('click', (ev) => { if (ev.target === dlg) closeCall(); });
+function plusBiz(n) { const d = new Date(); let k = 0; while (k < n) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w !== 0 && w !== 6) k++; } return d.toLocaleDateString('en-CA'); }
+$('f-result').addEventListener('change', () => {
+  const x = $('f-result').value, b = x === 'Booked';
+  $('l-ord').hidden = !b; $('l-amt').hidden = !b;
+  if (!$('f-next').value && ['Left voicemail', 'No answer', 'Email sent', 'No phone number'].includes(x)) $('f-next').value = plusBiz(2);
+});
 $('f-filter').addEventListener('change', () => { fs.filter = $('f-filter').value; drawRows(); });
 $('f-save').addEventListener('click', async () => {
-  ['save-ok', 'save-empty', 'save-bad'].forEach((i) => { $(i).hidden = true; });
+  ['save-ok', 'save-empty', 'save-bad', 'save-need'].forEach((i) => { $(i).hidden = true; });
   const item = LIST.find((r) => r.id === fs.client);
   const text = $('f-text').value.trim(), result = $('f-result').value, kind = $('f-kind').value, who = $('f-who').value;
   const nx = $('f-next'), next = (nx.value && nx.validity.valid) ? nx.value : null;
   if (!item) { $('save-bad').hidden = false; return; }
   if (!text && !result) { $('save-empty').hidden = false; return; }
+  const need = (m) => { $('save-need').textContent = m; $('save-need').hidden = false; };
+  const ord = $('f-ord').value.trim(), amt = $('f-amt').value.trim();
+  if (kind === 'Update' && ['Spoke with client', 'Booked', 'Deposit promised'].includes(result) && !next) { need('Add a next step date (for example the date the deposit is due, or when to call back).'); return; }
+  if (kind === 'Update' && result === 'Booked' && (!ord || !amt)) { need('Add the order number and the amount.'); return; }
+  const full = (kind === 'Update' && result === 'Booked') ? '[Order ' + ord + ', $' + amt + '] ' + text : text;
   try {
     if (kind === 'Update' && result) {
-      const a = await sb.from('call_log').upsert({ client_id: item.id, client: item.client, result, comment: text, next_step: next, by_name: who, at: new Date().toISOString() }, { onConflict: 'client_id' });
+      const a = await sb.from('call_log').upsert({ client_id: item.id, client: item.client, result, comment: full, next_step: next, by_name: who, at: new Date().toISOString() }, { onConflict: 'client_id' });
       if (a.error) throw a.error;
     }
-    const b = await sb.from('notes').insert({ client_id: item.id, client: item.client, kind, result, text, by_name: who });
+    const b = await sb.from('notes').insert({ client_id: item.id, client: item.client, kind, result, text: full, by_name: who });
     if (b.error) throw b.error;
     $('save-ok').hidden = false; $('f-text').value = ''; $('f-result').value = ''; nx.value = '';
     await loadCalls();
